@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>키링 버스</title>
+<style>body{font:18px sans-serif;max-width:480px;margin:24px auto;padding:0 16px}
+button{display:block;width:100%;padding:14px;margin:10px 0;font-size:18px}</style>
+<h2>키링 버스 (폰 쪽)</h2>
+<button id="c">1. 키링 연결</button>
+<button id="s">2. 내 위치 계속 보내기</button>
+<button id="h">3. 지금 위치를 "집"으로 저장</button>
+<p id="m">대기 중</p>
+<script>
+// 키링 펌웨어와 같은 값이어야 합니다 (바꾸지 마세요)
+const SVC = '6e400001-b5a3-f393-e0a9-e50e24dcca9e', CHR = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+let ch, last = null, lastSent = 0;
+const msg = t => document.getElementById('m').textContent = t;
+const send = t => ch.writeValue(new TextEncoder().encode(t));
+
+c.onclick = async () => {
+  try {
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }] });
+    const srv = await dev.gatt.connect();
+    ch = await (await srv.getPrimaryService(SVC)).getCharacteristic(CHR);
+    msg('키링 연결됨');
+  } catch (e) { msg('연결 실패: ' + e.message); }
+};
+s.onclick = () => {
+  if (!ch) return msg('먼저 키링을 연결하세요');
+  navigator.wakeLock?.request('screen').catch(() => {});  // 화면 꺼짐 방지
+  navigator.geolocation.watchPosition(p => {
+    last = p.coords;
+    if (Date.now() - lastSent < 10000) return;  // 10초에 한 번만 전송
+    lastSent = Date.now();
+    send(`L,${last.latitude},${last.longitude}`).then(() => msg('위치 전송 ' + new Date().toLocaleTimeString()));
+  }, e => msg('위치 오류: ' + e.message), { enableHighAccuracy: true });
+};
+h.onclick = async () => {
+  if (!ch || !last) return msg('키링 연결 + 위치 전송을 먼저 하세요');
+  await send(`H,${last.latitude},${last.longitude}`);
+  msg('집 위치 저장됨 (집에서 누르세요)');
+};
+</script>
